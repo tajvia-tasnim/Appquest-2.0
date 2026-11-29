@@ -1,0 +1,102 @@
+from decimal import Decimal, InvalidOperation
+from django.http import JsonResponse
+from .models import EligibilityRule
+
+GROUPS = {"science", "commerce", "arts"}
+RULE_FIELDS = ["min_ssc", "min_hsc", "min_combined", "min_pcm_total",
+               "min_each_pcm", "min_english", "min_pcme_total", "min_biology"]
+
+
+def at_least(minimum, value):
+    # no minimum = pass; a minimum but no student value = fail
+    return minimum is None or (value is not None and value >= minimum)
+
+
+def meets(r, s):
+    pcm = [s["math"], s["physics"], s["chemistry"]]
+    has_pcm = all(v is not None for v in pcm)
+    has_pcme = has_pcm and s["english"] is not None
+    return (
+        at_least(r.min_ssc, s["ssc"])
+        and at_least(r.min_hsc, s["hsc"])
+        and at_least(r.min_combined, s["ssc"] + s["hsc"])
+        and at_least(r.min_pcm_total, sum(pcm) if has_pcm else None)
+        and at_least(r.min_each_pcm, min(pcm) if has_pcm else None)
+        and at_least(r.min_english, s["english"])
+        and at_least(r.min_pcme_total, sum(pcm) + s["english"] if has_pcme else None)
+        and at_least(r.min_biology, s["biology"])
+    )
+
+
+def iso(d):
+    return d.isoformat() if d else None
+
+
+def nice(d):
+    # 12 Dec 2026 (built by hand so it also works on Windows)
+    return f"{d.day} {d.strftime('%b %Y')}" if d else None
+
+
+def apply_text(start, end):
+    if start and end:
+        return f"{nice(start)} – {nice(end)}"
+    return nice(start or end)
+
+
+def eligible(request):
+    group = request.GET.get("group")
+    if group not in GROUPS:
+        return JsonResponse({"error": "group must be science, commerce or arts"}, status=400)
+
+    s = {}
+    for k in ["ssc", "hsc", "math", "physics", "chemistry", "english", "biology"]:
+        raw = request.GET.get(k)
+        try:
+            s[k] = Decimal(raw) if raw not in (None, "") else None
+        except InvalidOperation:
+            return JsonResponse({"error": k + " must be a number"}, status=400)
+    if s["ssc"] is None or s["hsc"] is None:
+        return JsonResponse({"error": "ssc and hsc are required"}, status=400)
+
+    rules = EligibilityRule.objects.filter(group_name=group).select_related("unit__university")
+    good = [r for r in rules if meets(r, s)]
+
+    groups_by_unit = {}
+    for gr in EligibilityRule.objects.filter(unit_id__in=[r.unit_id for r in good]):
+        groups_by_unit.setdefault(gr.unit_id, []).append(gr.group_name)
+
+    unis = {}
+    for r in sorted(good, key=lambda r: r.unit_id):
+        u, uni = r.unit, r.unit.university
+        entry = unis.setdefault(uni.id, {
+            "short_name": uni.short_name,
+            "full_name": uni.full_name,
+            "type": uni.type,
+            "website": uni.website,
+            "status": uni.status,
+            "order": uni.display_order,
+            "units": [],
+        })
+        entry["units"].append({
+            "name": u.name,
+            "session_year": u.session_year,
+            "fee": float(u.fee_bdt) if u.fee_bdt is not None else None,
+            # ready-to-show text (null when empty, so the front end shows a dash)
+            "apply_display": apply_text(u.application_start, u.application_end),
+            "admit_card_display": nice(u.admit_card_date),
+            "exam_display": u.exam_date_text or nice(u.exam_date),
+            # real dates, for sorting and the calendar
+            "application_start": iso(u.application_start),
+            "application_end": iso(u.application_end),
+            "admit_card_date": iso(u.admit_card_date),
+            "exam_date": iso(u.exam_date),
+            "requirements": u.requirements,
+            "groups": sorted(groups_by_unit.get(u.id, [])),
+            "minimums": {f: float(getattr(r, f)) for f in RULE_FIELDS if getattr(r, f) is not None},
+        })
+
+    ordered = sorted(unis.values(), key=lambda x: x["order"])
+    return JsonResponse({
+        "published": [x for x in ordered if x["status"] == "published"],
+        "coming_soon": [x for x in ordered if x["status"] == "coming_soon"],
+    })
