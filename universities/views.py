@@ -1,6 +1,9 @@
 from decimal import Decimal, InvalidOperation
-from django.http import JsonResponse
-from .models import EligibilityRule
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils.http import content_disposition_header
+from django.views.decorators.http import require_GET
+from .models import Circular, EligibilityRule
 
 GROUPS = {"science", "commerce", "arts"}
 RULE_FIELDS = ["min_ssc", "min_hsc", "min_combined", "min_pcm_total",
@@ -76,8 +79,10 @@ def eligible(request):
             "status": uni.status,
             "order": uni.display_order,
             "units": [],
+            "circulars": [],
         })
         entry["units"].append({
+            "id": u.id,
             "name": u.name,
             "session_year": u.session_year,
             "fee": float(u.fee_bdt) if u.fee_bdt is not None else None,
@@ -95,8 +100,36 @@ def eligible(request):
             "minimums": {f: float(getattr(r, f)) for f in RULE_FIELDS if getattr(r, f) is not None},
         })
 
+    # circular PDFs (the file itself is never loaded here, only its details)
+    for c in Circular.objects.filter(university_id__in=list(unis)).defer("pdf"):
+        unis[c.university_id]["circulars"].append({
+            "id": c.id, "title": c.title, "year": c.session_year,
+            "size_bytes": c.size_bytes, "uploaded": iso(c.uploaded_at.date()),
+        })
+
     ordered = sorted(unis.values(), key=lambda x: x["order"])
     return JsonResponse({
         "published": [x for x in ordered if x["status"] == "published"],
         "coming_soon": [x for x in ordered if x["status"] == "coming_soon"],
     })
+
+
+def _circular_response(pk, as_attachment):
+    c = get_object_or_404(Circular, pk=pk)
+    resp = HttpResponse(bytes(c.pdf), content_type="application/pdf")
+    resp["Content-Disposition"] = content_disposition_header(as_attachment, c.filename or f"circular-{c.pk}.pdf")
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Cache-Control"] = "private, max-age=300"
+    return resp
+
+
+@require_GET
+def circular_download(request, pk):
+    # saves the file to the computer
+    return _circular_response(pk, True)
+
+
+@require_GET
+def circular_open(request, pk):
+    # shows the PDF inside the browser tab
+    return _circular_response(pk, False)

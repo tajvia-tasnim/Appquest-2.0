@@ -1,9 +1,10 @@
-venv/
+.env
 .venv/
-env/
+venv/
 __pycache__/
 *.pyc
-.env
-db.sqlite3
 .vscode/
-*.log
+her_files.txt
+databasa.sql
+questudy_backend/
+test_output*

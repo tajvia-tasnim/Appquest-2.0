@@ -7,6 +7,8 @@ class University(models.Model):
     display_order = models.IntegerField()
     website = models.TextField(null=True)
     status = models.TextField()
+    def __str__(self):
+        return f"{self.short_name} ({self.full_name})"
     class Meta:
         managed = False
         db_table = "universities"
@@ -40,3 +42,21 @@ class EligibilityRule(models.Model):
     class Meta:
         managed = False
         db_table = "eligibility_rules"
+
+
+class Circular(models.Model):
+    """An admission circular stored as a PDF inside the database (not a web link)."""
+    # db_constraint=False: the universities table is created by the SQL files, not by Django migrations
+    university = models.ForeignKey(University, on_delete=models.DO_NOTHING, db_constraint=False, related_name="circulars")
+    session_year = models.IntegerField()
+    title = models.CharField(max_length=120)
+    filename = models.CharField(max_length=200)
+    pdf = models.BinaryField()
+    size_bytes = models.PositiveIntegerField(default=0)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-session_year", "title"]
+
+    def __str__(self):
+        return f"{self.university_id} {self.session_year} {self.title}"

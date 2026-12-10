@@ -1,122 +1,170 @@
-"""
-Django settings for config project.
-"""
-
 import os
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-# Read the private values from the .env file that sits next to manage.py
-load_dotenv(BASE_DIR / '.env')
-
-# Secrets come from .env, never from this file
-SECRET_KEY = os.getenv('SECRET_KEY')
-
-DEBUG = os.getenv('DEBUG', 'False') == 'True'
-
-ALLOWED_HOSTS = []
+load_dotenv(BASE_DIR / ".env")
 
 
-# Application definition
+def env_bool(name, default=False):
+    return os.getenv(name, "1" if default else "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+DEBUG = env_bool("DEBUG", False)
+
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = "dev-only-insecure-key"
+    else:
+        raise RuntimeError("SECRET_KEY must be set when DEBUG is off.")
+
+ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
 
 INSTALLED_APPS = [
-    'universities',
-    'corsheaders',
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "accounts",
+    "universities",
+    "study",
 ]
 
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware',
-    'django.middleware.security.SecurityMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-# Lets the front end (opened from a file or another port) call this API.
-# Fine for local testing and the demo. Restrict it when the site goes live.
-CORS_ALLOW_ALL_ORIGINS = True
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
 
-ROOT_URLCONF = 'config.urls'
+TEMPLATES = [{
+    "BACKEND": "django.template.backends.django.DjangoTemplates",
+    "DIRS": [],
+    "APP_DIRS": True,
+    "OPTIONS": {"context_processors": [
+        "django.template.context_processors.request",
+        "django.contrib.auth.context_processors.auth",
+        "django.contrib.messages.context_processors.messages",
+    ]},
+}]
 
-TEMPLATES = [
-    {
-        'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
-        'APP_DIRS': True,
-        'OPTIONS': {
-            'context_processors': [
-                'django.template.context_processors.request',
-                'django.contrib.auth.context_processors.auth',
-                'django.contrib.messages.context_processors.messages',
-            ],
-        },
-    },
-]
-
-WSGI_APPLICATION = 'config.wsgi.application'
-
-
-# Database
-# The password comes from .env. The other values fall back to your local setup.
-
+# ---- PostgreSQL ----
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("DB_NAME", "QueStudy"),
-        "USER": os.getenv("DB_USER", "postgres"),
-        "PASSWORD": os.getenv("DB_PASSWORD"),
-        "HOST": os.getenv("DB_HOST", "localhost"),
+        "NAME": os.getenv("DB_NAME", "questudy"),
+        "USER": os.getenv("DB_USER", "questudy"),
+        "PASSWORD": os.getenv("DB_PASSWORD", ""),
+        "HOST": os.getenv("DB_HOST", "127.0.0.1"),
         "PORT": os.getenv("DB_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
     }
 }
 
+# Hosted databases such as Neon need SSL: set DB_SSLMODE=require in .env.
+if os.getenv("DB_SSLMODE"):
+    DATABASES["default"]["OPTIONS"] = {"sslmode": os.getenv("DB_SSLMODE")}
 
-# Password validation
+AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
 
-AUTH_PASSWORD_VALIDATORS = [
-    {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
-    },
-]
+# Passwords are hashed with Django's default PBKDF2-SHA256. Length rule matches the frontend (6+).
+PASSWORD_MIN_LENGTH = 6
 
+# ---- Sessions (stored in PostgreSQL, httpOnly cookie) ----
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+# CSRF cookie must stay readable by script.js (it sends it back in the X-CSRFToken header).
+CSRF_COOKIE_HTTPONLY = False
 
-# Internationalization
+if not DEBUG:
+    # Set SECURE_COOKIES=0 in .env while the site is on plain http (IP address, no domain)
+    SECURE_COOKIES = env_bool("SECURE_COOKIES", True)
+    SESSION_COOKIE_SECURE = SECURE_COOKIES
+    CSRF_COOKIE_SECURE = SECURE_COOKIES
+    SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # behind nginx
+    if SECURE_COOKIES:
+        SECURE_HSTS_SECONDS = 31536000
+    SECURE_CONTENT_TYPE_NOSNIFF = True
 
-LANGUAGE_CODE = 'en-us'
+# Rate-limit counters live in the cache. LocMem is per-process: in production with several
+# gunicorn workers, switch to Redis (django.core.cache.backends.redis.RedisCache) or DatabaseCache.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
-TIME_ZONE = 'UTC'
+# ---- Applink (SMS + Subscription + OTP) ----
+# APPLINK_MODE: "live" calls the real Applink. "console" fakes it (only allowed when DEBUG=1).
+APPLINK_MODE = os.getenv("APPLINK_MODE", "console")
+APPLINK_APP_ID = os.getenv("APPLINK_APP_ID", "")        # e.g. APP_019225
+APPLINK_PASSWORD = os.getenv("APPLINK_PASSWORD", "")    # the API key from the approval email
+APPLINK_TIMEOUT = int(os.getenv("APPLINK_TIMEOUT", "15"))
+APPLINK_SMS_SEND_URL = os.getenv("APPLINK_SMS_SEND_URL", "https://api.applink.com.bd/sms/send")
+APPLINK_OTP_REQUEST_URL = os.getenv("APPLINK_OTP_REQUEST_URL", "https://api.applink.com.bd/otp/request")
+APPLINK_OTP_VERIFY_URL = os.getenv("APPLINK_OTP_VERIFY_URL", "https://api.applink.com.bd/otp/verify")
+APPLINK_SUBSCRIPTION_URL = os.getenv("APPLINK_SUBSCRIPTION_URL", "https://api.applink.com.bd/subscription/send")
 
-USE_I18N = True
+# ---- OTP ----
+DEV_FIXED_OTP = os.getenv("DEV_FIXED_OTP", "") if DEBUG else ""
+REQUIRE_BANGLALINK = env_bool("REQUIRE_BANGLALINK", False)
+OTP_TTL_SECONDS = 300
+OTP_MAX_ATTEMPTS = 5
+OTP_RESEND_SECONDS = 60
+REG_TOKEN_TTL_SECONDS = 600
+# ---- Email (sign-up codes go to the user's Gmail) ----
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "QueStudy <noreply@questudy.local>")
 
+MEDIA_ROOT = BASE_DIR / "media"   # uploaded circular PDFs
+
+FRONTEND_DIR = BASE_DIR / "frontend"
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "Asia/Dhaka"
+USE_I18N = False
 USE_TZ = True
 
+STATIC_ROOT = BASE_DIR / "staticfiles"  # for the admin's CSS: python manage.py collectstatic
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# Static files (CSS, JavaScript, Images)
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
+}
 
-STATIC_URL = 'static/'
 
-# Default primary key field type
+# ---- Tests only (python manage.py test) ----
+# Build the temporary test database straight from the models, because the partner's tables are
+# created by SQL files and the migrations cannot create them in an empty database.
+import sys  # noqa: E402
 
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+if "test" in sys.argv:
+    class _NoMigrations:
+        def __contains__(self, item):
+            return True
+
+        def __getitem__(self, item):
+            return None
+
+    MIGRATION_MODULES = _NoMigrations()
+    TEST_RUNNER = "config.test_runner.ManagedModelsRunner"
