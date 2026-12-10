@@ -5,6 +5,8 @@ import secrets
 
 from django.conf import settings
 from django.core.cache import cache
+from email.utils import formataddr, parseaddr
+
 from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
@@ -102,9 +104,10 @@ def wrong_account(request):
 
 def send_email_otp(email, code):
     send_mail(
-        "Your QueStudy code",
-        f"Your QueStudy code is {code}. It expires in {settings.OTP_TTL_SECONDS // 60} minutes. Do not share it.",
-        settings.DEFAULT_FROM_EMAIL,
+        "Your QueStudy sign-up code",
+        f"Hello,\n\nYour QueStudy sign-up code is {code}. It expires in {settings.OTP_TTL_SECONDS // 60} minutes.\n\n"
+        "If you did not try to create a QueStudy account, you can ignore this email.\n\nQueStudy team",
+        formataddr(("QueStudy", parseaddr(settings.DEFAULT_FROM_EMAIL)[1])),
         [email],
         fail_silently=False,
     )

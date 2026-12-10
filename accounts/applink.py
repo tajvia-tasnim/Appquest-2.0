@@ -57,6 +57,16 @@ def tel(phone):
     return "tel:88" + normalize_phone(phone)
 
 
+def address(who):
+    """Applink's masked subscriber ID is used as it is; a plain phone number is converted."""
+    return who if str(who).startswith("tel:") else tel(who)
+
+
+class Status(str):
+    """The status text, plus the subscriber ID Applink returned at verification."""
+    subscriber_id = ""
+
+
 def mask(phone):
     """For logs only: 01712345678 -> 017******78."""
     p = str(phone or "")
@@ -150,17 +160,19 @@ def otp_verify(reference_no, otp):
     resp = _post(_url("APPLINK_OTP_VERIFY_URL"),
                  {"referenceNo": str(reference_no), "otp": str(otp)})
     _expect_ok(resp, "OTP verify")
-    return str(resp.get("subscriptionStatus", ""))
+    status = Status(resp.get("subscriptionStatus", ""))
+    status.subscriber_id = str(resp.get("subscriberId", "") or "")
+    return status
 
 
 def unsubscribe(phone):
     """Cancel the daily subscription at Applink. Do this BEFORE clearing the flag in our database,
     otherwise the user keeps being charged while the app says 'unsubscribed'."""
-    p = normalize_phone(phone)
+    p = address(phone)
     if _mode() == "console":
         print(f"\n[Applink console] UNSUBSCRIBE {p}\n", flush=True)
         return "UNREGISTERED"
-    resp = _post(_url("APPLINK_SUBSCRIPTION_URL"), {"subscriberId": tel(p), "action": "0"})
+    resp = _post(_url("APPLINK_SUBSCRIPTION_URL"), {"version": "1.0", "subscriberId": p, "action": "0"})
     _expect_ok(resp, "Unsubscribe")
     log.info("Applink unsubscribed %s", mask(p))
     return str(resp.get("subscriptionStatus", ""))
@@ -168,7 +180,7 @@ def unsubscribe(phone):
 
 def send_sms(phone, text):
     """Send one SMS to one subscriber. NEVER add sourceAddress here (see the top of this file)."""
-    p = normalize_phone(phone)
+    p = address(phone)
     text = str(text or "").strip()
     if not text:
         raise ApplinkError("SMS text is empty.", "BAD_RESPONSE")
@@ -176,7 +188,7 @@ def send_sms(phone, text):
         print(f"\n[Applink console] SMS -> {p}: {text}\n", flush=True)
         return
     resp = _post(_url("APPLINK_SMS_SEND_URL"),
-                 {"version": "1.0", "message": text, "destinationAddresses": [tel(p)]})
+                 {"version": "1.0", "message": text, "destinationAddresses": [p]})
     _expect_ok(resp, "SMS send")
     # The top-level code can be S1000 while one destination still failed, so check each one.
     for d in resp.get("destinationResponses") or []:

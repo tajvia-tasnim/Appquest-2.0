@@ -86,7 +86,7 @@ class OtpAndSubscription(SimpleTestCase):
         with fake({"statusCode": "S1000", "subscriptionStatus": "UNREGISTERED."}) as m:
             status = applink.unsubscribe("01712345678")
         self.assertFalse(applink.is_registered(status))
-        self.assertEqual(m.call_args[0][1], {"subscriberId": "tel:8801712345678", "action": "0"})
+        self.assertEqual(m.call_args[0][1], {"version": "1.0", "subscriberId": "tel:8801712345678", "action": "0"})
 
 
 class Config(SimpleTestCase):

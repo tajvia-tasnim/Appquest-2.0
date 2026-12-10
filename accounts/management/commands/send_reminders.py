@@ -122,7 +122,7 @@ class Command(BaseCommand):
                     seen.add(uni.id)
                     names.append(uni.short_name)
             try:
-                applink.send_sms(user.phone, sms_text(kind, names))
+                applink.send_sms(user.applink_id or user.phone, sms_text(kind, names))
             except ApplinkError as e:
                 for log, _ in claimed:      # give the claim back so the next run tries again
                     log.delete()

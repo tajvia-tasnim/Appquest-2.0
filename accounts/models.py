@@ -27,6 +27,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     name = models.CharField(max_length=60)
     phone = models.CharField(max_length=11, unique=True, null=True, blank=True)  # set when subscribing
     is_subscribed = models.BooleanField(default=False)
+    applink_id = models.CharField(max_length=255, blank=True, default="")
     subscribed_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)

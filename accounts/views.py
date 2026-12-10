@@ -253,10 +253,12 @@ def subscribe_verify(request):
         try:
             with transaction.atomic():
                 sv.activate_subscription(user, phone)
+                user.applink_id = getattr(status, "subscriber_id", "")
+                user.save(update_fields=["applink_id"])
         except IntegrityError:
             # Applink already subscribed this number; undo it so nobody is charged for nothing.
             try:
-                applink.unsubscribe(phone)
+                applink.unsubscribe(getattr(status, "subscriber_id", "") or phone)
             except ApplinkError:
                 log.error("Could not undo the Applink subscription after a duplicate phone")
             return err("This number is already used by another account.", 409)
@@ -272,16 +274,19 @@ def unsubscribe(request):
     user = request.user
     if user.is_subscribed and user.phone:
         try:
-            status = applink.unsubscribe(user.phone)
+            status = applink.unsubscribe(user.applink_id or user.phone)
         except ApplinkError as e:
             log.warning("Applink unsubscribe failed (%s)", e.code)
-            return err("We could not cancel your subscription right now. Please try again.", 502)
+            if not (e.code == "E1951" and user.applink_id):
+                return err("We could not cancel your subscription right now. Please try again.", 502)
+            status = "UNREGISTERED"
         if applink.is_registered(status):
             log.warning("Applink unsubscribe returned status %r", status)
             return err("We could not cancel your subscription right now. Please try again.", 502)
     user.is_subscribed = False
     user.phone = None
-    user.save(update_fields=["is_subscribed", "phone"])
+    user.applink_id = ""
+    user.save(update_fields=["is_subscribed", "phone", "applink_id"])
     return JsonResponse({"user": user.as_dict()})
 
 # ---------- Saved data: GET returns it, PUT replaces it ----------
