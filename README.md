@@ -1,47 +1,41 @@
-# QueStudy: Django + PostgreSQL auth backend
+# QueStudy
 
-Your `index.html` and `style.css` are unchanged. `script.js` changed only in the
-register / login / logout / unsubscribe handlers (they now call the API) and one startup line.
+Django + PostgreSQL backend, plain HTML/CSS/JS frontend (served by Django).
 
-## Run it (development)
+## Run it on your computer
 ```bash
 # 1. PostgreSQL (once)
 sudo -u postgres psql -c "CREATE USER questudy WITH PASSWORD 'questudy';"
 sudo -u postgres psql -c "CREATE DATABASE questudy OWNER questudy;"
+#    (Windows: create the same user and database in pgAdmin)
 
 # 2. Python
-python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env                                     # edit DB_PASSWORD etc.
+cp .env.example .env                                     # then edit DB_PASSWORD if needed
 
-# 3. Database tables
-python manage.py makemigrations accounts
+# 3. University tables and data, THEN Django's own tables (this order matters)
+psql -h 127.0.0.1 -U questudy -d questudy -f sql_files/01_tables.sql
+psql -h 127.0.0.1 -U questudy -d questudy -f sql_files/02_data.sql
 python manage.py migrate
-python manage.py createsuperuser                         # phone, email, name, password (for /admin)
+python manage.py createsuperuser                         # email + password, for /admin
 
 # 4. Go
 python manage.py runserver
 ```
-Open http://127.0.0.1:8000. With `SMS_MODE=console` the OTP is printed in the terminal running
-`runserver`. Set `DEV_FIXED_OTP=123456` in `.env` to keep the old demo code.
+Open http://127.0.0.1:8000. With `APPLINK_MODE=console` the sign-up and subscribe codes are printed
+in the terminal running `runserver`; `DEV_FIXED_OTP=123456` makes them all 123456.
 
-Run the tests (they use a temporary test database):  `python manage.py test`
+Tests (they use a temporary database): `python manage.py test`
 
-## API (all JSON, POST needs the CSRF header, which script.js already sends)
-| Endpoint | Body | Result |
-|---|---|---|
-| `POST /api/auth/register/start/` | name, email, phone | sends OTP |
-| `POST /api/auth/register/verify/` | phone, otp | `{token}` |
-| `POST /api/auth/register/complete/` | token, password | creates user, logs in, `{user}` |
-| `POST /api/auth/login/` | phone, password | `{user}` |
-| `POST /api/auth/logout/` | | `{ok}` |
-| `GET  /api/auth/me/` | | `{user}` or `{user:null}` |
-| `POST /api/auth/unsubscribe/` | | `{user}` |
+## Study groups (app `studygroups`)
+- Stored in PostgreSQL: profiles, groups, members, **chat messages (kept forever)**.
+- Stored in the cache only: cheers and rate-limit counters. They reset when the server restarts.
+- PDFs shared in a group go to `media/group_resources/` (not in git). Back this folder up in production.
+- Admission results: edit `data/results.json`, then run `python manage.py check_results`.
 
-## Production checklist
-- `DEBUG=0`, a real `SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS=https://yourdomain`.
-- HTTPS (cookies become Secure automatically). Run `gunicorn config.wsgi` behind nginx; let nginx serve `frontend/`.
-- Use Redis (or DatabaseCache) for `CACHES`, because the default cache is per-process and the rate limits would be per-worker.
-- Fill in `accounts/sms.py` for your SMS gateway; leave `DEV_FIXED_OTP` empty.
-- Billing: `accounts/services.py -> activate_subscription()` is where the Banglalink ৳1/day charge must be confirmed.
-- Cron: `python manage.py purge_pending` daily.
+## Before putting it online
+`DEBUG=0`, a real `SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS=https://yourdomain`, HTTPS,
+`APPLINK_MODE=live` with the real Applink keys, `REDIS_URL` (needed with more than 1 gunicorn worker),
+nginx `client_max_body_size 21m`, `python manage.py collectstatic` and serve `/static/` from nginx,
+keep `media/` on a persistent disk, run `python manage.py purge_pending` and `send_reminders` daily.

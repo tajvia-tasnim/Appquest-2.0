@@ -12,7 +12,7 @@ PREMIUM_FEATURES = {
     "sms_reminders",    # SMS before the application deadline of an Interested university
     "unlimited_timer",  # free accounts: 3 sessions of 10+ minutes, or 60 minutes in total
     "weekly_stats",     # study history and weekly chart (free accounts see today only)
-    "study_groups",     # coming soon
+    "study_groups",     # study groups, chat, cheers and resources
 }
 
 

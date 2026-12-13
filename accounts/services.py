@@ -90,7 +90,10 @@ def allow(key, limit, window):
 
 
 def client_ip(request):
-    # Behind nginx, make sure it sets REMOTE_ADDR correctly (or configure a trusted proxy header).
+    # Behind Nginx, REMOTE_ADDR is Nginx itself, so every visitor would share one limit.
+    # TRUST_PROXY=1 reads the X-Real-IP header that Nginx sets. Keep it off without a proxy.
+    if settings.TRUST_PROXY and request.META.get("HTTP_X_REAL_IP"):
+        return request.META["HTTP_X_REAL_IP"]
     return request.META.get("REMOTE_ADDR", "unknown")
 
 

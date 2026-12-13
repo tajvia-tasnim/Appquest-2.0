@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "accounts",
     "universities",
     "study",
+    "studygroups",
 ]
 
 MIDDLEWARE = [
@@ -88,6 +89,8 @@ SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
+TRUST_PROXY = env_bool("TRUST_PROXY", False)
+
 # CSRF cookie must stay readable by script.js (it sends it back in the X-CSRFToken header).
 CSRF_COOKIE_HTTPONLY = False
 
@@ -104,7 +107,14 @@ if not DEBUG:
 
 # Rate-limit counters live in the cache. LocMem is per-process: in production with several
 # gunicorn workers, switch to Redis (django.core.cache.backends.redis.RedisCache) or DatabaseCache.
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+REDIS_URL = os.getenv("REDIS_URL", "")
+if REDIS_URL:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache",
+                          "LOCATION": REDIS_URL, "KEY_PREFIX": "questudy"}}
+else:
+    # Development only. The default MAX_ENTRIES is 300, which would silently drop chat messages.
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                          "OPTIONS": {"MAX_ENTRIES": 20000}}}
 
 # ---- Applink (SMS + Subscription + OTP) ----
 # APPLINK_MODE: "live" calls the real Applink. "console" fakes it (only allowed when DEBUG=1).
@@ -167,4 +177,5 @@ if "test" in sys.argv:
             return None
 
     MIGRATION_MODULES = _NoMigrations()
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]   # fast hasher, tests only
     TEST_RUNNER = "config.test_runner.ManagedModelsRunner"

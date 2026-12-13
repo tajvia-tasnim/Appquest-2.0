@@ -31,12 +31,20 @@ def script(request):
     return _serve("script.js", "text/javascript; charset=utf-8")
 
 
+@require_GET
+def scholarships(request):
+    return _serve("scholarships.js", "text/javascript; charset=utf-8")
+
+
 urlpatterns = [
     path("", index),
     path("style.css", style),
     path("script.js", script),
+    path("scholarships.js", scholarships),
      path("api/study/", include("study.urls")),
+    path("api/groups/", include("studygroups.urls")),
     path("api/auth/", include("accounts.urls")),
     path("api/", include("universities.urls")),
     path("admin/", admin.site.urls),
+    path("api/results/", include("studygroups.results_urls")),
 ]

@@ -60,3 +60,16 @@ class Circular(models.Model):
 
     def __str__(self):
         return f"{self.university_id} {self.session_year} {self.title}"
+
+
+class UnitFee(models.Model):
+    """One fee line of a unit: a centre (KUET) or a payment stage (BUTEX). Created by sql_files/05_fixes.sql."""
+    unit = models.ForeignKey(Unit, on_delete=models.DO_NOTHING, db_column="unit_id", related_name="fees")
+    kind = models.TextField()          # "centre" or "stage"
+    label = models.TextField()
+    fee_bdt = models.DecimalField(max_digits=10, decimal_places=2)
+    sort_order = models.IntegerField(default=0)
+
+    class Meta:
+        managed = False
+        db_table = "unit_fees"

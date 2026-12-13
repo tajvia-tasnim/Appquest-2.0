@@ -1,9 +1,10 @@
 from decimal import Decimal, InvalidOperation
+from django.db import DatabaseError
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET
-from .models import Circular, EligibilityRule
+from .models import Circular, EligibilityRule, UnitFee
 
 GROUPS = {"science", "commerce", "arts"}
 RULE_FIELDS = ["min_ssc", "min_hsc", "min_combined", "min_pcm_total",
@@ -29,6 +30,21 @@ def meets(r, s):
         and at_least(r.min_pcme_total, sum(pcm) + s["english"] if has_pcme else None)
         and at_least(r.min_biology, s["biology"])
     )
+
+
+def taka(x):
+    return "৳" + format(int(x), ",")
+
+
+def fee_text(rows):
+    """Short text for the card. Centre fees show a range, stage fees show 'now + later'."""
+    if not rows:
+        return None
+    amounts = [r.fee_bdt for r in rows]
+    if len(rows) > 1 and rows[0].kind == "stage":
+        return f"{taka(amounts[0])} now + {taka(sum(amounts[1:]))} later"
+    lo, hi = min(amounts), max(amounts)
+    return taka(lo) if lo == hi else f"{taka(lo)}–{format(int(hi), ',')}"
 
 
 def iso(d):
@@ -58,6 +74,8 @@ def eligible(request):
             s[k] = Decimal(raw) if raw not in (None, "") else None
         except InvalidOperation:
             return JsonResponse({"error": k + " must be a number"}, status=400)
+        if s[k] is not None and not s[k].is_finite():                              # new
+            return JsonResponse({"error": k + " must be a number"}, status=400)
     if s["ssc"] is None or s["hsc"] is None:
         return JsonResponse({"error": "ssc and hsc are required"}, status=400)
 
@@ -67,6 +85,13 @@ def eligible(request):
     groups_by_unit = {}
     for gr in EligibilityRule.objects.filter(unit_id__in=[r.unit_id for r in good]):
         groups_by_unit.setdefault(gr.unit_id, []).append(gr.group_name)
+
+    fees_by_unit = {}
+    try:
+        for f in UnitFee.objects.filter(unit_id__in=[r.unit_id for r in good]).order_by("sort_order", "id"):
+            fees_by_unit.setdefault(f.unit_id, []).append(f)
+    except DatabaseError:
+        fees_by_unit = {}      # the unit_fees table is not created yet (05_fixes.sql not run): show the plain fee
 
     unis = {}
     for r in sorted(good, key=lambda r: r.unit_id):
@@ -86,6 +111,9 @@ def eligible(request):
             "name": u.name,
             "session_year": u.session_year,
             "fee": float(u.fee_bdt) if u.fee_bdt is not None else None,
+            # fee lines per centre or per payment stage (empty for most units)
+            "fees": [{"label": f.label, "fee": float(f.fee_bdt), "kind": f.kind} for f in fees_by_unit.get(u.id, [])],
+            "fee_display": fee_text(fees_by_unit.get(u.id, [])),
             # ready-to-show text (null when empty, so the front end shows a dash)
             "apply_display": apply_text(u.application_start, u.application_end),
             "admit_card_display": nice(u.admit_card_date),
