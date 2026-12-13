@@ -287,4 +287,13 @@ document.addEventListener("change",ev=>{if(ev.target.id=="cc")cat(ev.target.valu
 const R0=render;render=function(){R0();if(window.BOOT||!S.ob)return;ld();lp();if(V=="grp"&&LV0!="grp")fresh();LV0=V;const a=$("#app");if(V=="grp")a.innerHTML=gv();else if(V=="cal"){lr();a.insertAdjacentHTML("beforeend",resv())}else if(V=="pro")a.insertAdjacentHTML("beforeend",spf());if(V!="pro")PF=null};
 document.querySelector('nav button[data-v="tim"]').insertAdjacentHTML("afterend",'<button data-a="go" data-v="grp">Study groups</button>');
 const R2=render;render=function(){const o=$("#cml"),k=o?[o.scrollTop,o.scrollHeight-o.scrollTop-o.clientHeight<60]:null;R2();const n=$("#cml");if(n)n.scrollTop=k&&!k[1]?k[0]:n.scrollHeight};
+/* hamburger menu */
+const menu=o=>{document.body.classList.toggle("mo",o);$("#hb").setAttribute("aria-expanded",o)};
+$("#hb").addEventListener("click",()=>menu(true));
+$("#nbg").addEventListener("click",()=>menu(false));
+$("#nv").addEventListener("click",ev=>{if(ev.target.closest("button"))menu(false)});
+document.addEventListener("keydown",ev=>{if(ev.key=="Escape")menu(false)});
+/* on narrow screens a guest has no Log in button in the bar, so the profile icon opens it */
+$("#pf").addEventListener("click",ev=>{if(!U&&getComputedStyle($("#hb")).display!="none"){ev.preventDefault();ev.stopPropagation();openAuth("reg")}});
+const R3=render;render=function(){R3();document.body.classList.toggle("guest",!U);document.body.classList.toggle("ns",!window.BOOT&&!S.sub)};
 })();
