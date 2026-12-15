@@ -248,3 +248,4 @@ body.mo{overflow:hidden}
 /* phones: 16px fields stop iPhone zooming in when typing; comfortable tap size */
 @media(max-width:700px){input,select,textarea{font-size:16px!important}.pill{min-height:42px}.tm{margin:16px 0}}
 @media(prefers-reduced-motion:reduce){nav{transition:none!important}}
+.tl{color:var(--ac);text-decoration:underline;cursor:pointer}
