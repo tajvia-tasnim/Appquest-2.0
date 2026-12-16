@@ -18,7 +18,7 @@ You'll need Python and PostgreSQL. First, create a database named `questudy` wit
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env           # add your database password here
+# create a .env file and add: DB_PASSWORD=your_password
 
 psql -h 127.0.0.1 -U questudy -d questudy -f sql_files/01_tables.sql
 psql -h 127.0.0.1 -U questudy -d questudy -f sql_files/02_data.sql
